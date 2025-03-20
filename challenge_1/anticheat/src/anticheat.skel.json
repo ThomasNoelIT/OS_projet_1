@@ -1,0 +1,1 @@
+{"bpf_skel":{"data_sections":[],"maps":[{"ident":"rodata","name":"antichea.rodata"}],"obj_name":"anticheat_bpf","progs":[{"attach":"uprobe//usr/bin/bash:readline","link":true,"name":"my_probe"}]},"eunomia_version":"0.3.4"}
