@@ -5,14 +5,12 @@
 
 char LICENSE[] SEC("license") = "Dual BSD/GPL";
 
-SEC("../hangman:read_guesses")
+SEC("uprobe/hangman/hangman:read_guesses")
 int anticheat_probe(struct pt_regs *ctx)
 {
     bpf_printk("Anticheat probe triggered!\n");
 
-    int guesses = PT_REGS_PARM1(ctx);  // Lecture directe de l'argument
-
-    bpf_printk("Read guesses: %d\n", guesses);
+    int guesses = PT_REGS_PARM1(ctx);
 
     if (guesses != 6) {
         bpf_printk("Cheating detected: guesses value is %d. Terminating the process.\n", guesses);
