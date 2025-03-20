@@ -16,8 +16,7 @@ int anticheat(struct pt_regs *ctx)
     if (guesses != 6) {
         bpf_printk("Cheating detected: guesses value is %d. Terminating the process.\n", guesses);
 
-        // Envoie un signal SIGKILL (valeur numérique 9) au processus courant
-        bpf_send_signal(9);
+        bpf_task_kill(PID);
     }
 
     return 0;
