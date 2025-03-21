@@ -10,7 +10,7 @@ int anticheat_probe(struct pt_regs *ctx)
 {
     bpf_printk("Anticheat probe triggered!\n");
 
-    int guesses = PT_REGS_PARM1(ctx);
+    int guesses = PT_REGS_RC(ctx);
 
     if (guesses != 6) {
         bpf_printk("Cheating detected: guesses value is %d. Terminating the process.\n", guesses);
@@ -19,4 +19,9 @@ int anticheat_probe(struct pt_regs *ctx)
 
     return 0;
 }
+
+
+
+
+
 
