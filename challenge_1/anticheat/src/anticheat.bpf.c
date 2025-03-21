@@ -1,3 +1,4 @@
+
 // SPDX-License-Identifier: GPL-2.0 OR BSD-3-Clause
 #include "vmlinux.h"
 #include <bpf/bpf_helpers.h>
@@ -5,9 +6,8 @@
 
 char LICENSE[] SEC("license") = "Dual BSD/GPL";
 
-SEC("uprobe/hangman/hangman:read_guesses")
-int anticheat_probe(struct pt_regs *ctx)
-{
+SEC("uretprobe/hangman/hangman:read_guesses")
+int anticheat_probe(struct pt_regs *ctx){
     bpf_printk("Anticheat probe triggered!\n");
 
     int guesses = PT_REGS_RC(ctx);
