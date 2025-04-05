@@ -167,10 +167,9 @@ static inline int clear_buffer(struct msg_buffer *msg_buf) {
       while (i != head && j < MAX_MSG_SIZE - 1) {
           if (i < MAX_MSG_SIZE) {
               unsigned char c = msg_buf->msg[i];
-              if (j < MAX_MSG_SIZE) {
-                  event.msg[j] = c;
-                  j++;
-              }
+              event.msg[j] = c;
+              j++;
+              
           }
           i++;
           if (i >= MAX_MSG_SIZE) i = 0;
