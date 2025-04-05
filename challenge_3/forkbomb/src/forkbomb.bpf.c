@@ -1,3 +1,4 @@
+
 #include "vmlinux.h"
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_tracing.h>
@@ -5,94 +6,90 @@
 
 char LICENSE[] SEC("license") = "Dual BSD/GPL";
 
-// Définition des arguments de la ligne de commande pour la configuration
-static __u32 ancestor_separations = 3;  // Par défaut, 3 générations
-static __u64 time_separation_ns = 1000000000;  // Par défaut, 1 seconde
+const volatile int ancestor_separations;
+const volatile int time_separation_ns ; // 1 second
 
-// Map pour stocker les informations des processus ancêtres
-struct {
-    __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 1024);
-    __type(key, pid_t);
-    __type(value, struct process_info);
-} ancestor_map SEC(".maps");
-
-// Structure pour stocker les informations relatives à un processus ancêtre
 struct process_info {
-    pid_t pid;
-    __u64 timestamp;  // Timestamp du processus ancêtre
-    char comm[16];    // Nom du processus
+    pid_t ppid;
+    __u64 timestamp;
+    char comm[16];
 };
 
-// Fonction pour comparer manuellement deux chaînes de caractères
-int str_cmp(const char *str1, const char *str2, size_t len) {
-    for (size_t i = 0; i < len; i++) {
-        if (str1[i] != str2[i]) {
-            return 1;  // Différence trouvée
-        }
-        if (str1[i] == '\0') {
-            break;  // Fin de chaîne atteinte
-        }
-    }
-    return 0;  // Identique
+struct {
+    __uint(type, BPF_MAP_TYPE_HASH);
+    __uint(max_entries, 4096);
+    __type(key, pid_t);
+    __type(value, struct process_info);
+} process_map SEC(".maps");
+
+
+static __always_inline pid_t get_ppid() {
+    struct task_struct *task = (struct task_struct *)bpf_get_current_task();
+    struct task_struct *parent = BPF_CORE_READ(task, real_parent);
+    return BPF_CORE_READ(parent, tgid);
 }
 
-// La fonction eBPF qui va intercepter la syscall clone
-SEC("uretprobe/forkbomb/forkbomb:clone")
-int antifb_probe(struct pt_regs *ctx) {
-    pid_t pid = bpf_get_current_pid_tgid();  // PID du processus actuel
-    pid_t ppid = 0;  // Initialisation de ppid
-    struct process_info *parent_info;
-    struct process_info current_info = {};
-    __u64 timestamp = bpf_ktime_get_ns();  // Heure actuelle du système
+static __always_inline void register_process_info(pid_t pid, pid_t ppid) {
+    struct process_info info = {};
+    info.ppid = ppid;
+    info.timestamp = bpf_ktime_get_ns();
+    bpf_get_current_comm(&info.comm, sizeof(info.comm));
+    bpf_map_update_elem(&process_map, &pid, &info, BPF_ANY);
+}
 
-    // Récupérer l'objet de tâche du processus actuel
-    struct task_struct *task = (struct task_struct *)bpf_get_current_task();
-    
-    // Récupérer le PID du parent (ppid)
-    if (task) {
-        ppid = BPF_CORE_READ(task, real_parent, pid);
-    }
+static __always_inline int is_forkbomb(pid_t pid, struct process_info *current_info) {
+    struct process_info *ancestor_info = NULL;
+    pid_t ancestor_pid = current_info->ppid;
+    int level = 1;
 
-    // Chercher les informations sur le parent dans la map
-    parent_info = bpf_map_lookup_elem(&ancestor_map, &ppid);
-    if (!parent_info) {
-        return 0;  // Si aucun ancêtre trouvé, on ignore ce processus
-    }
-
-    // Récupérer le nom du processus actuel (le processus qui appelle clone)
-    bpf_get_current_comm(&current_info.comm, sizeof(current_info.comm));
-    current_info.pid = pid;
-    current_info.timestamp = timestamp;
-
-    // Vérifier si le processus actuel a le même nom que l'ancêtre et respecter les critères de temps
-    if (str_cmp(current_info.comm, parent_info->comm, sizeof(current_info.comm)) == 0 &&
-        timestamp - parent_info->timestamp < time_separation_ns) {
-
-        // Vérifier si le nombre de générations (séparation) entre le processus et son ancêtre est respecté
-        int generation_separation = 1;  // On commence à 1, car le parent est à 1 génération de distance
-        pid_t grandparent_pid = parent_info->pid;
-
-        while (1) {
-            parent_info = bpf_map_lookup_elem(&ancestor_map, &grandparent_pid);
-            if (!parent_info) break;  // Si on ne trouve plus d'ancêtre, on arrête
-
-            generation_separation++;
-            grandparent_pid = parent_info->pid;
+    while (level <= ancestor_separations) {
+        ancestor_info = bpf_map_lookup_elem(&process_map, &ancestor_pid);
+        if (!ancestor_info) {
+            return 0; // Ancestor not found
         }
 
-        if (generation_separation == ancestor_separations) {
-            // Si les critères de séparation sont respectés, tuer le processus
-            bpf_trace_printk("Fork bomb detected! Killing process %d at depth %d\n", pid, generation_separation);
-            bpf_send_signal(9);
-            return 0;
-        }
-    }
+        if (level == ancestor_separations) {
+            // Check name
+            if (__builtin_memcmp(current_info->comm, ancestor_info->comm, sizeof(current_info->comm)) != 0) {
+                return 0; // Names don't match
+            }
 
-    // Ajouter ou mettre à jour l'entrée du parent dans la map
-    bpf_map_update_elem(&ancestor_map, &pid, &current_info, BPF_ANY);
+            // Check timing
+            __u64 time_diff = current_info->timestamp - ancestor_info->timestamp;
+            if (time_diff > time_separation_ns) {
+                return 0; // Too much delay
+            }
+
+            // Fork bomb detected!
+            return 1;
+        }
+
+        ancestor_pid = ancestor_info->ppid;
+        level++;
+    }
 
     return 0;
 }
 
+
+SEC("tracepoint/syscalls/sys_enter_clone")
+int antifb(struct trace_event_raw_syscalls_sys_enter *ctx) {
+
+    pid_t pid = bpf_get_current_pid_tgid() >> 32;
+    pid_t ppid = get_ppid();
+
+    register_process_info(pid, ppid);
+
+    struct process_info *info = bpf_map_lookup_elem(&process_map, &pid);
+    if (!info) {
+        return 0;
+    }
+
+    if (is_forkbomb(pid, info)) {
+        bpf_printk("[anti-forkbomb] Detected fork bomb: PID %d (%s)\n", pid, info->comm);
+        bpf_send_signal(9);
+    }
+
+    return 0;
+}
 
