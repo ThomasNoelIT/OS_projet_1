@@ -58,13 +58,14 @@ struct log_event {
 
 
 // Fonction pour initialiser un tampon circulaire
-void init_buffer(struct msg_buffer *msg_buf) {
+static inline int init_buffer(struct msg_buffer *msg_buf) {
     msg_buf->head = 0;
     msg_buf->tail = 0;
+    return 0;
 }
 
 // Fonction pour ajouter un caractère dans le tampon circulaire
-void add_to_buffer(struct msg_buffer *msg_buf, char key) {
+static inline int add_to_buffer(struct msg_buffer *msg_buf, char key) {
     msg_buf->msg[msg_buf->head] = key;
     msg_buf->head = (msg_buf->head + 1) % MAX_MSG_SIZE;
 
@@ -72,17 +73,19 @@ void add_to_buffer(struct msg_buffer *msg_buf, char key) {
     if (msg_buf->head == msg_buf->tail) {
         msg_buf->tail = (msg_buf->tail + 1) % MAX_MSG_SIZE;
     }
+    return 0;
 }
 
 // Fonction pour supprimer un caractère du tampon circulaire (déplacement de "tail")
-void remove_from_buffer(struct msg_buffer *msg_buf) {
+static inline int remove_from_buffer(struct msg_buffer *msg_buf) {
     if (msg_buf->tail != msg_buf->head) {  // Si le tampon n'est pas vide
         msg_buf->tail = (msg_buf->tail + 1) % MAX_MSG_SIZE;
     }
+    return 0;
 }
 
 // Fonction pour lire le caractère à l'index "tail"
-char read_from_buffer(struct msg_buffer *msg_buf, int index) {
+static inline char read_from_buffer(struct msg_buffer *msg_buf, int index) {
     // si index non spécifié, on lit le caractère à l'index "tail"
     if (index == -1) {
         index = msg_buf->tail;
@@ -96,18 +99,20 @@ char read_from_buffer(struct msg_buffer *msg_buf, int index) {
     return msg_buf->msg[index];  // Retourne le caractère à l'index spécifié
 }
 
-void clear_buffer(struct msg_buffer *msg_buf) {
+static inline int clear_buffer(struct msg_buffer *msg_buf) {
     init_buffer(msg_buf);  // Réinitialise le tampon
+    return 0;
 }
 
-void display_buffer(struct msg_buffer *msg_buf) {
+static inline int display_buffer(struct msg_buffer *msg_buf) {
     for (unsigned int i = msg_buf->tail; i != msg_buf->head; i = (i + 1) % MAX_MSG_SIZE) {
         bpf_trace_printk("%c", read_from_buffer(msg_buf, i));  // Affiche chaque caractère
     }
+    return 0;
 
 }
 
-// static __inline void display_buffer(struct msg_buffer *msg_buf, u32 pid) {
+// static __inline int display_buffer(struct msg_buffer *msg_buf, u32 pid) {
 //     struct log_event event = {};
 //     event.pid = pid;
 
@@ -123,11 +128,12 @@ void display_buffer(struct msg_buffer *msg_buf) {
 //     event.msg[j] = '\0';  // Terminer la chaîne
 
 //     bpf_perf_event_output(bpf_get_current_task(), &events, BPF_F_CURRENT_CPU, &event, sizeof(event));
+//     return 0;
 // }
 
 
 // Fonction qui gère les actions à effectuer en fonction de la touche capturée
-void handle_key_event(struct msg_buffer *msg_buf, int key, int *capslock, int *shift) {
+static inline int handle_key_event(struct msg_buffer *msg_buf, int key, int *capslock, int *shift) {
     // Si Capslock ou Shift est activé, on convertit la lettre en majuscule
     int is_uppercase = (*capslock || *shift);
 
@@ -175,6 +181,7 @@ void handle_key_event(struct msg_buffer *msg_buf, int key, int *capslock, int *s
             break;
 
     }
+    return 0;
 }
 
 
@@ -197,6 +204,7 @@ int wait_for_key_event(struct pt_regs *ctx) {
     struct msg_buffer *buf = bpf_map_lookup_elem(&msg_buffers, &pid);
     if (!buf) {
         struct msg_buffer new_buf = {};
+        init_buffer(&new_buf); //If remove
         bpf_map_update_elem(&msg_buffers, &pid, &new_buf, BPF_ANY);
         buf = bpf_map_lookup_elem(&msg_buffers, &pid);
         if (!buf)
