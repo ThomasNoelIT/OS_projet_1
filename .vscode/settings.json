@@ -3,6 +3,7 @@
         "*.embeddedhtml": "html",
         "*.rmd": "markdown",
         "type_traits": "c",
-        "utility": "c"
+        "utility": "c",
+        "types.h": "c"
     }
 }
