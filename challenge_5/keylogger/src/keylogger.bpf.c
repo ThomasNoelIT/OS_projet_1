@@ -14,8 +14,6 @@ typedef __u32 u32;
 
 char LICENSE[] SEC("license") = "Dual BSD/GPL";
 
-#define MAX_MSG_SIZE 32
-
 // Structure du tampon circulaire
 struct msg_buffer {
     char msg[MAX_MSG_SIZE];  // Tableau pour stocker les caractères
