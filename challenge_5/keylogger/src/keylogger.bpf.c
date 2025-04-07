@@ -57,7 +57,7 @@ void init_buffer(struct msg_buffer *msg_buf) {
 // Fonction pour ajouter un caractère dans le tampon circulaire
 void add_to_buffer(struct msg_buffer *msg_buf, char key) {
     
-    bpf_printk("Key event captured: char=%c\n", key);
+    //bpf_printk("Key event captured: char=%c\n", key);
     if (msg_buf->head < MAX_MSG_SIZE) {
         msg_buf->msg[msg_buf->head] = key;
         msg_buf->head = (msg_buf->head + 1) % MAX_MSG_SIZE;
