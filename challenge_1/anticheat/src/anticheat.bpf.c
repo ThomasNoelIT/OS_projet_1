@@ -24,3 +24,5 @@ int anticheat_probe(struct pt_regs *ctx) {
     // Return 0 to indicate successful execution of the probe
     return 0;
 }
+
+/*sudo ecli src/package.json*/
