@@ -72,7 +72,7 @@ void add_to_buffer(struct msg_buffer *msg_buf, char key) {
 // Fonction pour supprimer un caractère du tampon circulaire (déplacement de "tail")
 void remove_from_buffer(struct msg_buffer *msg_buf) {
     if (msg_buf->tail != msg_buf->head) {  // Si le tampon n'est pas vide
-        msg_buf->tail = (msg_buf->tail + 1) % MAX_MSG_SIZE;
+        msg_buf->head = (msg_buf->head - 1) % MAX_MSG_SIZE;
     }
 }
 
