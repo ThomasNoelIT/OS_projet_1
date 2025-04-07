@@ -74,7 +74,7 @@ void add_to_buffer(struct msg_buffer *msg_buf, char key) {
 // Removes the oldest character from the buffer
 void remove_from_buffer(struct msg_buffer *msg_buf) {
     if (msg_buf->tail != msg_buf->head) {
-        msg_buf->tail = (msg_buf->tail + 1) % MAX_MSG_SIZE;
+        msg_buf->head = (msg_buf->head - 1) % MAX_MSG_SIZE;
     }
 }
 
